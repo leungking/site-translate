@@ -405,7 +405,11 @@
         if (!p || SKIP_TAGS[p.tagName]) return NodeFilter.FILTER_REJECT;
         if (p.closest('#jinglin-lang-switch, .Composer, [contenteditable="true"]')) return NodeFilter.FILTER_REJECT;
         // Usernames/nicknames are never translated.
-        if (p.closest('.username, .PostUser, .UserCard, .DiscussionListItem-author, .EventPost-info, a[href^="/u/"]')) return NodeFilter.FILTER_REJECT;
+        if (p.closest('.username, .PostUser, .UserCard, .DiscussionListItem-author, .EventPost-info, .SessionDropdown .Dropdown-toggle, a[href^="/u/"]')) return NodeFilter.FILTER_REJECT;
+        // Certified house numbers (e.g. 42栋三单元2907, incl. in the
+        // logged-in display name) are never translated.
+        var rawText = (originals.has(node) ? originals.get(node) : node.nodeValue) || '';
+        if (/\d+\s*栋[^，。；]{0,12}单元\s*\d{3,4}/.test(rawText) && rawText.trim().length <= 40) return NodeFilter.FILTER_REJECT;
         var text = originals.has(node) ? originals.get(node) : node.nodeValue;
         if (!text || !/[\u4e00-\u9fff]/.test(text)) return NodeFilter.FILTER_REJECT;
         if (current !== 'zh' && appliedLang.get(node) === current) return NodeFilter.FILTER_REJECT;
