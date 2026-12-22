@@ -584,3 +584,5 @@
     setTimeout(function () { apply(current); }, 2500);
   }
 })();
+
+module.exports = {};
