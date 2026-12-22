@@ -387,6 +387,21 @@
     box.appendChild(b);
   });
   document.body.appendChild(box);
+  // Mobile: compact translucent pill grouped above back-to-top,
+  // clear of content and the safe area; desktop unchanged.
+  var pillStyle = document.createElement('style');
+  pillStyle.textContent =
+    '#jinglin-lang-switch{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
+    '@media (max-width:767px){' +
+    '#jinglin-lang-switch{right:10px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important;' +
+    'background:color-mix(in srgb, var(--body-bg,#fff) 82%, transparent)!important;padding:2px!important;' +
+    'box-shadow:0 1px 6px rgba(0,0,0,.22)!important;font-size:12px!important}' +
+    '#jinglin-lang-switch button{padding:5px 8px!important;min-height:32px}' +
+    '.HooeyBackToTop{right:10px!important;bottom:calc(14px + env(safe-area-inset-bottom))!important;' +
+    'width:40px!important;height:40px!important;' +
+    'background:color-mix(in srgb, var(--body-bg,#fff) 82%, transparent)!important;' +
+    'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}}';
+  document.head.appendChild(pillStyle);
 
   function mark() {
     box.querySelectorAll('button').forEach(function (b) {
