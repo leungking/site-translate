@@ -1,4 +1,10 @@
 (function () {
+  // The forum bundle loads BEFORE the #flarum-json-payload element is
+  // parsed, so init must wait for DOMContentLoaded; reading the payload
+  // immediately yields {} (no locale, no CSRF token) and every
+  // /api/site-translate POST then fails CSRF validation (400).
+  function init() {
+  if (document.getElementById('jinglin-lang-switch')) return;
   var LANGS = [
     { id: 'zh', label: '简体' },
     { id: 'zh-TW', label: '繁體' },
@@ -9,10 +15,16 @@
   // translation. The header locale dropdown is disabled in settings
   // (show_language_selector=0).
   var LOCALES = { 'zh': 'zh-Hans', 'zh-TW': 'zh-Hant', 'en': 'en' };
-  var payload = {};
-  try {
-    payload = JSON.parse(document.getElementById('flarum-json-payload').textContent) || {};
-  } catch (e) { payload = {}; }
+  function readPayload() {
+    try {
+      return JSON.parse(document.getElementById('flarum-json-payload').textContent) || {};
+    } catch (e) { return {}; }
+  }
+  var payload = readPayload();
+  // Always read the CSRF token fresh at request time.
+  function csrfToken() {
+    return (readPayload().session || {}).csrfToken || (payload.session || {}).csrfToken || '';
+  }
   var pageLocale = payload.locale || 'zh-Hans';
   var stored = localStorage.getItem('jinglin-lang');
   var current;
@@ -30,7 +42,7 @@
     // Guests: core reads the locale cookie. Logged-in users: core
     // reads the saved preference, so persist it too (best effort).
     document.cookie = 'locale=' + target + '; path=/; max-age=31536000; SameSite=Lax';
-    var session = payload.session || {};
+    var session = readPayload().session || {};
     if (!session.userId) { done(); return; }
     var finished = false;
     var finish = function () { if (!finished) { finished = true; done(); } };
@@ -494,7 +506,7 @@
       (function (slice, offset) {
         jobs.push(fetch('/api/site-translate', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': (payload.session || {}).csrfToken || '' },
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
           body: JSON.stringify({ target: lang, texts: slice })
         }).then(function (r) { return r.json(); }).then(function (data) {
           if (!data.translations) return;
@@ -515,7 +527,7 @@
     // Title
     jobs.push(fetch('/api/site-translate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': (payload.session || {}).csrfToken || '' },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
       body: JSON.stringify({ target: lang, texts: [window.__jinglinTitle] })
     }).then(function (r) { return r.json(); }).then(function (data) {
       if (data.translations && data.translations[0]) document.title = data.translations[0];
@@ -582,6 +594,12 @@
     // Wait for Flarum app render.
     setTimeout(function () { apply(current); }, 800);
     setTimeout(function () { apply(current); }, 2500);
+  }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
   }
 })();
 
