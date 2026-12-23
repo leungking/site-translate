@@ -4,7 +4,7 @@
   // immediately yields {} (no locale, no CSRF token) and every
   // /api/site-translate POST then fails CSRF validation (400).
   function init() {
-  if (document.getElementById('jinglin-lang-switch')) return;
+  if (document.getElementById('site-translate-switch')) return;
   var LANGS = [
     { id: 'zh', label: '简' },
     { id: 'zh-TW', label: '繁' },
@@ -26,7 +26,7 @@
     return (readPayload().session || {}).csrfToken || (payload.session || {}).csrfToken || '';
   }
   var pageLocale = payload.locale || 'zh-Hans';
-  var stored = localStorage.getItem('jinglin-lang');
+  var stored = localStorage.getItem('site-translate-lang');
   var current;
   if (stored && LOCALES[stored]) {
     current = stored;
@@ -34,7 +34,7 @@
     // First visit (or locale set elsewhere before): follow the
     // interface locale the server rendered with.
     current = pageLocale === 'en' ? 'en' : (pageLocale === 'zh-Hant' ? 'zh-TW' : 'zh');
-    localStorage.setItem('jinglin-lang', current);
+    localStorage.setItem('site-translate-lang', current);
   }
 
   function syncLocale(lang, done) {
@@ -56,7 +56,7 @@
   }
 
   function reloadKeepingScroll() {
-    try { sessionStorage.setItem('jinglin-scroll', String(window.scrollY)); } catch (e) {}
+    try { sessionStorage.setItem('site-translate-scroll', String(window.scrollY)); } catch (e) {}
     location.reload();
   }
   var originals = new WeakMap();
@@ -355,8 +355,6 @@
     '确定': 'Confirm',
     '— 已经到底啦 —': "— That's all —",
     '已经到底啦': "That's all",
-    '璟邻开站': '璟邻 is now open',
-    '璟邻开站：一个专注深铁璟城小区生活的社区': '璟邻 is now open: a community focusing on life in 深铁璟城',
     '回到顶部': 'Back to top',
     '共 ': 'Total ',
     ' 期）': ' periods)',
@@ -390,7 +388,7 @@
   // the three options; picking one collapses and switches. Auto-
   // collapses after a few idle seconds or on outside tap.
   var box = document.createElement('div');
-  box.id = 'jinglin-lang-switch';
+  box.id = 'site-translate-switch';
   box.className = 'is-collapsed';
   box.setAttribute('style', 'position:fixed;right:14px;bottom:84px;z-index:1040;display:flex;gap:2px;background:var(--body-bg,#fff);border:1px solid color-mix(in srgb, var(--primary-color,#0f766e) 55%, var(--text-color,#111));border-radius:999px;padding:3px;box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:13px;line-height:1');
   var collapseTimer = null;
@@ -426,14 +424,14 @@
   // clear of content and the safe area; desktop unchanged.
   var pillStyle = document.createElement('style');
   pillStyle.textContent =
-    '#jinglin-lang-switch{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
-    '#jinglin-lang-switch.is-collapsed button:not(.is-current){display:none}' +
-    '#jinglin-lang-switch.is-collapsed{border-radius:999px}' +
+    '#site-translate-switch{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
+    '#site-translate-switch.is-collapsed button:not(.is-current){display:none}' +
+    '#site-translate-switch.is-collapsed{border-radius:999px}' +
     '@media (max-width:767px){' +
-    '#jinglin-lang-switch{right:10px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important;' +
+    '#site-translate-switch{right:10px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important;' +
     'background:color-mix(in srgb, var(--body-bg,#fff) 82%, transparent)!important;padding:2px!important;' +
     'box-shadow:0 1px 6px rgba(0,0,0,.22)!important;font-size:12px!important}' +
-    '#jinglin-lang-switch button{padding:5px 8px!important;min-height:32px}' +
+    '#site-translate-switch button{padding:5px 8px!important;min-height:32px}' +
     '.HooeyBackToTop{right:10px!important;bottom:calc(14px + env(safe-area-inset-bottom))!important;' +
     'width:40px!important;height:40px!important;' +
     'background:color-mix(in srgb, var(--body-bg,#fff) 82%, transparent)!important;' +
@@ -456,10 +454,10 @@
       acceptNode: function (node) {
         var p = node.parentElement;
         if (!p || SKIP_TAGS[p.tagName]) return NodeFilter.FILTER_REJECT;
-        if (p.closest('#jinglin-lang-switch, .Composer, [contenteditable="true"]')) return NodeFilter.FILTER_REJECT;
+        if (p.closest('#site-translate-switch, .Composer, [contenteditable="true"]')) return NodeFilter.FILTER_REJECT;
         // Usernames/nicknames are never translated.
         if (p.closest('.username, .PostUser, .UserCard, .DiscussionListItem-author, .EventPost-info, .SessionDropdown .Dropdown-toggle, a[href^="/u/"]')) return NodeFilter.FILTER_REJECT;
-        // Certified house numbers (e.g. 42栋三单元2907, incl. in the
+        // Certified house numbers (e.g. x栋x单元xxxx, incl. in the
         // logged-in display name) are never translated.
         var rawText = (originals.has(node) ? originals.get(node) : node.nodeValue) || '';
         if (/\d+\s*栋[^，。；]{0,12}单元\s*\d{3,4}/.test(rawText) && rawText.trim().length <= 40) return NodeFilter.FILTER_REJECT;
@@ -484,7 +482,7 @@
     document.querySelectorAll('option').forEach(function (el) {
       if (originals.has(el)) el.textContent = originals.get(el);
     });
-    if (window.__jinglinTitle) document.title = window.__jinglinTitle;
+    if (window.__siteTranslateTitle) document.title = window.__siteTranslateTitle;
   }
 
   function applyDict(exactOnly) {
@@ -505,15 +503,15 @@
       if (!originals.has(el)) originals.set(el, el.textContent);
       el.textContent = dictTranslate(originals.get(el));
     });
-    if (!window.__jinglinTitle) window.__jinglinTitle = document.title;
-    document.title = dictTranslate(window.__jinglinTitle);
+    if (!window.__siteTranslateTitle) window.__siteTranslateTitle = document.title;
+    document.title = dictTranslate(window.__siteTranslateTitle);
   }
 
   function apply(lang) {
     if (lang === 'zh' || skipPage() || translating) { if (lang === 'zh') restore(); return; }
     if (lang === 'en') {
       // Local dictionary first on every page: fixed phrases （已经到底啦，
-      // 璟邻开站， plugin wording) never depend on the upstream engine.
+      // fixed phrases, plugin wording) never depend on the upstream engine.
       applyDict(!pluginPage());
       if (pluginPage()) return;
     }
@@ -523,7 +521,7 @@
       if (!originals.has(node)) originals.set(node, node.nodeValue);
       return originals.get(node).trim();
     });
-    if (!window.__jinglinTitle) window.__jinglinTitle = document.title;
+    if (!window.__siteTranslateTitle) window.__siteTranslateTitle = document.title;
     translating = true;
     var untranslated = false;
     // Chunk requests: max 100 strings each.
@@ -554,7 +552,7 @@
     jobs.push(fetch('/api/site-translate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
-      body: JSON.stringify({ target: lang, texts: [window.__jinglinTitle] })
+      body: JSON.stringify({ target: lang, texts: [window.__siteTranslateTitle] })
     }).then(function (r) { return r.json(); }).then(function (data) {
       if (data.translations && data.translations[0]) document.title = data.translations[0];
     }).catch(function () {}));
@@ -574,7 +572,7 @@
   function setLang(lang) {
     current = lang;
     retryCount = 0;
-    localStorage.setItem('jinglin-lang', lang);
+    localStorage.setItem('site-translate-lang', lang);
     mark();
     if (LOCALES[lang] !== pageLocale) {
       // Interface locale differs: sync cookie/preference and reload
@@ -602,17 +600,17 @@
   mark();
   // Restore scroll position after a locale-sync reload.
   try {
-    var savedScroll = sessionStorage.getItem('jinglin-scroll');
+    var savedScroll = sessionStorage.getItem('site-translate-scroll');
     if (savedScroll !== null) {
-      sessionStorage.removeItem('jinglin-scroll');
+      sessionStorage.removeItem('site-translate-scroll');
       setTimeout(function () { window.scrollTo(0, parseInt(savedScroll, 10) || 0); }, 300);
     }
   } catch (e) {}
   // Existing pill users whose interface locale never synced: align
   // once (guarded so a failed preference save cannot loop).
   if (LOCALES[current] !== pageLocale &&
-      sessionStorage.getItem('jinglin-locale-synced') !== LOCALES[current]) {
-    try { sessionStorage.setItem('jinglin-locale-synced', LOCALES[current]); } catch (e) {}
+      sessionStorage.getItem('site-translate-locale-synced') !== LOCALES[current]) {
+    try { sessionStorage.setItem('site-translate-locale-synced', LOCALES[current]); } catch (e) {}
     syncLocale(current, reloadKeepingScroll);
     return;
   }

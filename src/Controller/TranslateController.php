@@ -3,24 +3,36 @@
 namespace Hooey\SiteTranslate\Controller;
 
 use Flarum\Foundation\Paths;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * Translation proxy: browser -> this server (Seoul) -> Google Translate.
- * Mainland visitors never connect to Google directly.
- * English goes through Google with term protection （璟邻 / 深铁璟城 are
- * never translated); Traditional Chinese is converted locally with
+ * Translation proxy: browser -> this server -> Google Translate.
+ * Visitors never connect to Google directly.
+ * English goes through Google with term protection (site-configured
+ * proper names are never translated); Traditional Chinese is
+ * converted locally with
  * OpenCC (s2twp) and never leaves the server. Results are cached in
  * SQLite under storage/translate-cache (same location as the former
  * public/translate-api.php, so the existing cache is reused as-is).
  */
 class TranslateController implements RequestHandlerInterface
 {
-    public function __construct(private Paths $paths)
+    public function __construct(private Paths $paths, private SettingsRepositoryInterface $settings)
     {
+    }
+
+    /** Proper names that must never be translated, from site settings
+     *  (comma-separated, stored in the database, not in this repo). */
+    private function protectedTerms(): array
+    {
+        $raw = (string) $this->settings->get('leungking-site-translate.protected_terms', '');
+        $terms = array_values(array_filter(array_map('trim', preg_split('/[,，]/u', $raw))));
+        usort($terms, fn ($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+        return $terms;
     }
 
     public function handle(ServerRequestInterface $request): ResponseInterface
@@ -147,26 +159,26 @@ class TranslateController implements RequestHandlerInterface
     }
 
     /**
-     * English via Google, with 璟邻 / 深铁璟城 protected by placeholders
-     * (longest first). If a placeholder does not survive the round trip,
-     * the string is returned untranslated and not cached, so a mangled
-     * term is never shown or stored.
+     * English via Google, with configured proper names protected by
+     * placeholders (longest first). If a placeholder does not survive
+     * the round trip, the string is returned untranslated and not
+     * cached, so a mangled term is never shown or stored.
      */
     private function translateEnglish(array $pending, array $uniq, array &$results, callable $save): void
     {
-        $protect = fn ($t) => str_replace(
-            ['深铁璟城', '璟邻'],
-            ['JLTERMONE', 'JLTERMTWO'],
-            $t
-        );
-        $restore = function ($t) {
-            $t = preg_replace('/JL\s*TERM\s*ONE/i', '深铁璟城', $t);
-            $t = preg_replace('/JL\s*TERM\s*TWO/i', '璟邻', $t);
+        $terms = $this->protectedTerms();
+        $placeholders = array_map(fn ($i) => 'ZZTERM'.$i.'ZZ', array_keys($terms));
+        $protect = fn ($t) => $terms ? str_replace($terms, $placeholders, $t) : $t;
+        $restore = function ($t) use ($terms) {
+            foreach ($terms as $i => $term) {
+                $t = preg_replace('/ZZ\s*TERM\s*'.$i.'\s*ZZ/i', $term, $t);
+            }
             return $t;
         };
-        $intact = function ($orig, $translated) {
-            if (str_contains($orig, '深铁璟城') && !str_contains($translated, '深铁璟城')) return false;
-            if (str_contains($orig, '璟邻') && !str_contains($translated, '璟邻')) return false;
+        $intact = function ($orig, $translated) use ($terms) {
+            foreach ($terms as $term) {
+                if (str_contains($orig, $term) && !str_contains($translated, $term)) return false;
+            }
             return true;
         };
 
