@@ -6,8 +6,8 @@
   function init() {
   if (document.getElementById('jinglin-lang-switch')) return;
   var LANGS = [
-    { id: 'zh', label: '简体' },
-    { id: 'zh-TW', label: '繁體' },
+    { id: 'zh', label: '简' },
+    { id: 'zh-TW', label: '繁' },
     { id: 'en', label: 'EN' }
   ];
   // One language entry for the whole site: this pill drives both the
@@ -385,18 +385,41 @@
     return SKIP_PATHS.some(function (re) { return re.test(location.pathname); });
   }
 
-  // Switcher pill
+  // Switcher: collapsed to a single round button showing only the
+  // current language (简 / 繁 / EN) on every device. Tap to expand
+  // the three options; picking one collapses and switches. Auto-
+  // collapses after a few idle seconds or on outside tap.
   var box = document.createElement('div');
   box.id = 'jinglin-lang-switch';
+  box.className = 'is-collapsed';
   box.setAttribute('style', 'position:fixed;right:14px;bottom:84px;z-index:1040;display:flex;gap:2px;background:var(--body-bg,#fff);border:1px solid color-mix(in srgb, var(--primary-color,#0f766e) 55%, var(--text-color,#111));border-radius:999px;padding:3px;box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:13px;line-height:1');
+  var collapseTimer = null;
+  function collapse() {
+    box.classList.add('is-collapsed');
+    if (collapseTimer) { clearTimeout(collapseTimer); collapseTimer = null; }
+  }
+  function expand() {
+    box.classList.remove('is-collapsed');
+    if (collapseTimer) clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(collapse, 3000);
+  }
   LANGS.forEach(function (l) {
     var b = document.createElement('button');
     b.type = 'button';
     b.textContent = l.label;
     b.setAttribute('data-lang', l.id);
-    b.setAttribute('style', 'border:0;background:transparent;color:color-mix(in srgb, var(--primary-color,#0f766e) 55%, var(--text-color,#111));border-radius:999px;padding:6px 10px;cursor:pointer;font:inherit');
-    b.addEventListener('click', function () { setLang(l.id); });
+    b.setAttribute('aria-label', l.id === 'zh' ? '简体中文' : (l.id === 'zh-TW' ? '繁體中文' : 'English'));
+    b.setAttribute('style', 'border:0;background:transparent;color:color-mix(in srgb, var(--primary-color,#0f766e) 55%, var(--text-color,#111));border-radius:999px;padding:6px 10px;cursor:pointer;font:inherit;min-width:34px;min-height:32px');
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (box.classList.contains('is-collapsed')) { expand(); return; }
+      collapse();
+      if (l.id !== current) setLang(l.id);
+    });
     box.appendChild(b);
+  });
+  document.addEventListener('click', function (e) {
+    if (!box.contains(e.target)) collapse();
   });
   document.body.appendChild(box);
   // Mobile: compact translucent pill grouped above back-to-top,
@@ -404,6 +427,8 @@
   var pillStyle = document.createElement('style');
   pillStyle.textContent =
     '#jinglin-lang-switch{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
+    '#jinglin-lang-switch.is-collapsed button:not(.is-current){display:none}' +
+    '#jinglin-lang-switch.is-collapsed{border-radius:999px}' +
     '@media (max-width:767px){' +
     '#jinglin-lang-switch{right:10px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important;' +
     'background:color-mix(in srgb, var(--body-bg,#fff) 82%, transparent)!important;padding:2px!important;' +
@@ -418,6 +443,7 @@
   function mark() {
     box.querySelectorAll('button').forEach(function (b) {
       var on = b.getAttribute('data-lang') === current;
+      b.classList.toggle('is-current', on);
       b.style.background = on ? 'var(--primary-color,#0f766e)' : 'transparent';
       b.style.color = on ? '#fff' : '';
       b.style.fontWeight = on ? '700' : '400';
