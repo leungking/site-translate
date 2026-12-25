@@ -20,7 +20,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  * SQLite under storage/translate-cache (same location as the former
  * public/translate-api.php, so the existing cache is reused as-is).
  *
- * Abuse/perf guards: one request gets an 8-second total budget
+ * Abuse/perf guards: one request gets an 7-second total budget
  * (whatever is translated by then is returned, the rest falls back
  * to the original text and the browser retries later), each engine
  * call is capped at 5s and by the remaining budget, at most 8
@@ -34,7 +34,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 class TranslateController implements RequestHandlerInterface
 {
     /** Total wall-clock budget for one request, seconds. */
-    private const BUDGET = 8.0;
+    private const BUDGET = 7.0;
     /** Per-engine-call timeout cap, seconds. */
     private const ENGINE_TIMEOUT = 5.0;
     /** Max concurrent translation requests (worker protection). */
