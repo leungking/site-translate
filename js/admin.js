@@ -25,7 +25,7 @@
       help: '填自建实例地址后开启，如 http://127.0.0.1:5000（不要带 /translate）。无配额，受主机性能限制。',
       fields: [
         { key: 'libretranslate_url', type: 'url', label: 'LibreTranslate 地址', placeholder: 'http://127.0.0.1:5000' },
-        { key: 'libretranslate_key', type: 'password', label: 'LibreTranslate API Key（可选）', placeholder: '实例开启 key 校验时才填' }
+        { key: 'libretranslate_key', type: 'password', label: 'LibreTranslate API Key（可选，已设置时显示 ********，不改请保持，清空则删除）', placeholder: '实例开启 key 校验时才填' }
       ]
     },
     {

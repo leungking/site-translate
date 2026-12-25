@@ -4,6 +4,7 @@ namespace Hooey\SiteTranslate\Controller;
 
 use Flarum\Http\RequestUtil;
 use Flarum\Settings\SettingsRepositoryInterface;
+use Hooey\SiteTranslate\LibreUrl;
 use Flarum\User\Exception\PermissionDeniedException;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
@@ -19,6 +20,10 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 class AdminSettingsController implements RequestHandlerInterface
 {
+    /** Echoed instead of a saved API key; submitting it back means
+     *  "unchanged" and must never overwrite the stored key. */
+    public const KEY_MASK = '********';
+
     /** Request field => settings key. */
     private const FIELDS = [
         'google_enabled' => 'leungking-site-translate.google_enabled',
@@ -73,6 +78,9 @@ class AdminSettingsController implements RequestHandlerInterface
                 continue;
             }
             $value = trim((string) $input[$field]);
+            if ($field === 'libretranslate_key' && $value === self::KEY_MASK) {
+                continue; // mask echoed back: keep the stored key
+            }
             if (str_ends_with($field, '_enabled')) {
                 $value = in_array($value, ['1', 'true', 'on'], true) ? '1' : '0';
             }
@@ -90,9 +98,11 @@ class AdminSettingsController implements RequestHandlerInterface
                 return new JsonResponse(['errors' => [['detail' => 'MyMemory 邮箱格式不对。']]], 422);
             }
             if ($field === 'libretranslate_url' && $value !== '') {
-                $scheme = strtolower((string) parse_url($value, PHP_URL_SCHEME));
-                if (!in_array($scheme, ['http', 'https'], true) || !parse_url($value, PHP_URL_HOST)) {
-                    return new JsonResponse(['errors' => [['detail' => 'LibreTranslate 地址须以 http:// 或 https:// 开头。']]], 422);
+                // http/https only, metadata/link-local blocked,
+                // loopback (self-hosted instance) allowed.
+                $error = LibreUrl::validate($value);
+                if ($error !== null) {
+                    return new JsonResponse(['errors' => [['detail' => $error]]], 422);
                 }
                 $value = rtrim($value, '/');
             }
@@ -111,6 +121,9 @@ class AdminSettingsController implements RequestHandlerInterface
             $data[$field] = ($v === null || $v === '') && isset($defaults[$field])
                 ? $defaults[$field]
                 : (string) ($v ?? '');
+            if ($field === 'libretranslate_key' && $data[$field] !== '') {
+                $data[$field] = self::KEY_MASK; // never echo the key
+            }
         }
         return new JsonResponse(['data' => $data]);
     }

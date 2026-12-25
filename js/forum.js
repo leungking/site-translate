@@ -63,7 +63,12 @@
   var appliedLang = new WeakMap();
   var translating = false;
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, CODE: 1, PRE: 1, TEXTAREA: 1, INPUT: 1, SELECT: 1, OPTION: 1, NOSCRIPT: 1 };
-  var SKIP_PATHS = [/^\/settings/, /^\/admin/, /^\/notifications/];
+  // Private pages are never sent to any translation API: settings,
+  // notifications, private messages/dialogs. Plugin pages below
+  // (my houses, mortgage, repairs, complaint) use the local
+  // dictionary only for EN, so their private values never leave
+  // the browser either; 繁體 there is local OpenCC on our server.
+  var SKIP_PATHS = [/^\/settings/, /^\/admin/, /^\/notifications/, /^\/messages\b/, /^\/dialogs\b/];
   var PLUGIN_PATHS = [/^\/my-houses/, /^\/mortgage/, /^\/repairs?\b/, /^\/elections\b/, /^\/complaint\b/];
   function pluginPage() {
     return PLUGIN_PATHS.some(function (re) { return re.test(location.pathname); });
@@ -502,6 +507,9 @@
         var p = node.parentElement;
         if (!p || SKIP_TAGS[p.tagName]) return NodeFilter.FILTER_REJECT;
         if (p.closest('#site-translate-switch, .Composer, [contenteditable="true"]')) return NodeFilter.FILTER_REJECT;
+        // Private containers on any page: notification and private
+        // message dropdowns/lists are never sent out for translation.
+        if (p.closest('.NotificationsDropdown, .NotificationList, .DialogList, .DialogListItem')) return NodeFilter.FILTER_REJECT;
         // Usernames/nicknames are never translated.
         if (p.closest('.username, .PostUser, .UserCard, .DiscussionListItem-author, .EventPost-info, .SessionDropdown .Dropdown-toggle, a[href^="/u/"]')) return NodeFilter.FILTER_REJECT;
         // Certified house numbers (e.g. x栋x单元xxxx, incl. in the
@@ -510,6 +518,11 @@
         if (/\d+\s*栋[^，。；]{0,12}单元\s*\d{3,4}/.test(rawText) && rawText.trim().length <= 40) return NodeFilter.FILTER_REJECT;
         var text = originals.has(node) ? originals.get(node) : node.nodeValue;
         if (!text || !/[\u4e00-\u9fff]/.test(text)) return NodeFilter.FILTER_REJECT;
+        // Segments carrying a phone / flat / ID / email pattern are
+        // not sent to external engines (EN). The server enforces
+        // the same rule; this keeps them off the wire entirely.
+        // 繁體 is local OpenCC, so it is unaffected.
+        if (current === 'en' && /((^|\D)1[3-9](?:[ -]?\d){9}(\D|$)|(^|\D)\d{17}[\dXx](\D|$)|[\w.+-]+@[\w-]+\.[\w.]{2,}|\d+\s*栋[^，。；\n]{0,16}单元|单元\s*\d{3,4}\s*室|\d+\s*栋\s*\d{3,4}\s*室)/.test(text)) return NodeFilter.FILTER_REJECT;
         if (current !== 'zh' && appliedLang.get(node) === current) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
