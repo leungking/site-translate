@@ -29,15 +29,15 @@
     },
     {
       id: 'libretranslate', name: 'LibreTranslate（自建）',
-      help: '填自建实例地址后开启，如 https://translate.example.com（不要带 /translate）。无配额，受主机性能限制。',
+      help: '填自建实例地址后开启，如 http://127.0.0.1:5000（不要带 /translate）。无配额，受主机性能限制。',
       fields: [
-        { key: 'libretranslate_url', type: 'url', label: 'LibreTranslate 地址', placeholder: 'https://translate.example.com' },
+        { key: 'libretranslate_url', type: 'url', label: 'LibreTranslate 地址', placeholder: 'http://127.0.0.1:5000' },
         { key: 'libretranslate_key', type: 'password', label: 'LibreTranslate API Key（可选）', placeholder: '实例开启 key 校验时才填' }
       ]
     },
     {
       id: 'mymemory', name: 'MyMemory',
-      help: '无需 key：匿名约 5,000 字/天，填联系邮箱后约 50,000 字/天。单次请求有长度上限，超长串自动跳过。',
+      help: '无需 key：匿名约 5,000 字/天，填联系邮箱后约 50,000 字/天。单次请求有 500 字节上限，超长串会自动分段翻译再拼接，不跳过。',
       fields: [
         { key: 'mymemory_email', type: 'email', label: 'MyMemory 联系邮箱（可选）', placeholder: 'you@example.com' }
       ]

@@ -278,9 +278,47 @@ class TranslateController implements RequestHandlerInterface
                 ? $restore(trim($data['translatedText'])) : null;
         };
 
-        $mymemory = function ($t) use ($protect, $restore, $setting) {
-            $q = $protect($t);
-            if (strlen($q) > 480) return null; // 500-byte request cap
+        // MyMemory caps one request at 500 bytes. Longer strings are
+        // split at sentence/clause boundaries into <=450-byte pieces,
+        // translated piece by piece and rejoined — never skipped.
+        // Any piece failing fails the whole string (next engine /
+        // original), so a half-translated string is never shown.
+        $splitForMyMemory = function ($s) {
+            $max = 450;
+            $parts = [];
+            while (strlen($s) > $max) {
+                $cut = $max;
+                while ($cut > 0 && (ord($s[$cut]) & 0xC0) === 0x80) $cut--; // UTF-8 boundary
+                $prefix = substr($s, 0, $cut);
+                // Prefer the last sentence break, then clause break,
+                // as long as the piece is not tiny.
+                $best = 0;
+                foreach (["。", "！", "？", "；", "…", "\n"] as $sep) {
+                    $p = strrpos($prefix, $sep);
+                    if ($p !== false) $best = max($best, $p + strlen($sep));
+                }
+                if ($best < 200) {
+                    foreach (["，", "、", "：", " "] as $sep) {
+                        $p = strrpos($prefix, $sep);
+                        if ($p !== false) $best = max($best, $p + strlen($sep));
+                    }
+                }
+                if ($best >= 100) $cut = $best;
+                // Never cut inside a protected-term placeholder.
+                if (preg_match_all('/ZZTERM\d+ZZ/', substr($s, 0, $cut + 16), $m, PREG_OFFSET_CAPTURE)) {
+                    foreach ($m[0] as [$ph, $off]) {
+                        if ($off < $cut && $off + strlen($ph) > $cut) $cut = $off;
+                    }
+                }
+                $piece = trim(substr($s, 0, $cut));
+                if ($piece !== '') $parts[] = $piece;
+                $s = ltrim(substr($s, $cut));
+            }
+            if (trim($s) !== '') $parts[] = trim($s);
+            return $parts;
+        };
+
+        $mymemoryOne = function ($q) use ($setting) {
             $url = 'https://api.mymemory.translated.net/get?q=' . urlencode($q) . '&langpair=zh-CN|en';
             $email = $setting('mymemory_email');
             if ($email !== '') $url .= '&de=' . urlencode($email);
@@ -298,9 +336,23 @@ class TranslateController implements RequestHandlerInterface
             if ($text && (string) ($data['responseStatus'] ?? '') === '200'
                 && empty($data['quotaFinished'])
                 && !preg_match('/MYMEMORY WARNING|INVALID|QUERY LENGTH LIMIT/i', $text)) {
-                return $restore(trim($text));
+                return trim($text);
             }
             return null;
+        };
+
+        $mymemory = function ($t) use ($protect, $restore, $splitForMyMemory, $mymemoryOne) {
+            $pieces = $splitForMyMemory($protect($t));
+            if (!$pieces) return null;
+            $out = [];
+            foreach ($pieces as $piece) {
+                $translated = $mymemoryOne($piece);
+                if ($translated === null || $translated === '') return null;
+                $out[] = $translated;
+            }
+            $joined = implode(' ', $out);
+            $joined = preg_replace('/\s+([,.!?;:])/', '$1', $joined);
+            return $restore(trim($joined));
         };
 
         // Google keeps its joined-batch fast path (~30x fewer
