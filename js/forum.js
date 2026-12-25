@@ -64,7 +64,7 @@
   var translating = false;
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, CODE: 1, PRE: 1, TEXTAREA: 1, INPUT: 1, SELECT: 1, OPTION: 1, NOSCRIPT: 1 };
   var SKIP_PATHS = [/^\/settings/, /^\/admin/, /^\/notifications/];
-  var PLUGIN_PATHS = [/^\/my-houses/, /^\/mortgage/, /^\/repairs?\b/, /^\/elections\b/];
+  var PLUGIN_PATHS = [/^\/my-houses/, /^\/mortgage/, /^\/repairs?\b/, /^\/elections\b/, /^\/complaint\b/];
   function pluginPage() {
     return PLUGIN_PATHS.some(function (re) { return re.test(location.pathname); });
   }
@@ -73,6 +73,53 @@
   // numbers, amounts, areas, dates, nicknames) are never sent to any
   // translation API. Longest keys first so composite strings win.
   var DICT_EN = {
+    '选类型、填几项，自动生成投诉文本。复制后到「@深圳-民意速办」小程序、i深圳或拨打12345提交，政府工单由本人实名提交。': 'Select the type, fill in a few items, and the complaint text will be automatically generated. After copying, go to the "@深圳-民意速办" applet, iShenzhen or call 12345 to submit. Government work orders must be submitted under my real name.',
+    '，补充地址填所选楼栋单元。微信小程序无法从网页直达：复制小程序名后打开微信，搜索粘贴即可进入；也可拨打12345口述。': ', and the supplementary address is the selected building and unit. The WeChat applet cannot be opened directly from the web: copy the applet name, open WeChat, search and paste to enter; or call 12345 to dictate.',
+    '请主管部门督促物业及维保单位公开故障原因、维保复检及救援记录，全面排查': 'Please urge property management and the maintenance company to disclose the fault cause, maintenance re-inspection and rescue records, and fully inspect ',
+    '全部电梯并公示整改结果。': ' all elevators and publish the rectification results.',
+    '请主管部门督促物业核实处理并书面答复，公示整改结果。': 'Please urge property management to verify, handle and reply in writing, and publish the rectification results.',
+    '请主管部门核实装修报备要求并督促相关单位明确答复、规范办理。': 'Please verify the renovation filing requirements and urge the relevant units to reply clearly and handle them properly.',
+    '请主管部门督促物业公示停车收费依据与管理规则，规范停车管理。': 'Please urge property management to publish the parking fee basis and management rules, and standardize parking management.',
+    '请主管部门核实噪音来源，督促责任方整改并答复处理结果。': 'Please verify the noise source, urge the responsible party to rectify it, and reply with the result.',
+    '请主管部门核实处理并答复处理结果。': 'Please verify, handle and reply with the result.',
+    '提交后把工单号填回下面，论坛只汇总同类数量，不公开房号电话。': 'After submitting, fill the ticket number back below. The forum only aggregates counts by type and does not publish flat numbers or phone numbers.',
+    '复制小程序名「@深圳-民意速办」': 'Copy applet name "@深圳-民意速办"',
+    '小程序名已复制，打开微信搜索粘贴。': 'Applet name copied; open WeChat, search and paste.',
+    '已复制，去民意速办粘贴提交。': 'Copied; paste it in 民意速办 to submit.',
+    '回填工单号需先登录论坛。': 'Please log in to the forum to file a ticket number.',
+    '这个工单号已回填过。': 'This ticket number has already been filed.',
+    '回填失败，请检查工单号。': 'Filing failed; please check the ticket number.',
+    '回填失败，请重试。': 'Filing failed; please try again.',
+    '已回填，谢谢。': 'Filed, thank you.',
+    '发生了什么、后果、物业答复': 'What happened, the consequences, property management reply',
+    '（请补充具体情况）': '(please add details)',
+    '生成的投诉文本': 'Generated complaint text',
+    '暂无回填工单。': 'No tickets filed yet.',
+    '已回填工单共': 'Tickets filed: ',
+    '事发地址填': 'Incident address: ',
+    '投诉助手': 'Complaint Assistant',
+    '问题类型': 'Question type',
+    '电梯故障': 'Elevator fault',
+    '装修报备': 'Renovation filing',
+    '停车': 'Parking',
+    '噪音': 'Noise',
+    '选择楼栋': 'Select building',
+    '选择单元': 'Select unit',
+    '不填房号': 'No room number',
+    '房号（可选）': 'Room number (optional)',
+    '发生日期': 'Occurrence date',
+    '简述': 'Brief description',
+    '一键复制': 'One-click copy',
+    '提交入口': 'Submit entry',
+    '打开微信': 'Open WeChat',
+    '拨打12345': 'Call 12345',
+    '工单号': 'Ticket number',
+    '回填工单号': 'File ticket number',
+    '楼栋': 'building',
+    '单元': 'unit',
+    '业主，反映': ', reporting a ',
+    '问题。': ' issue. ',
+    '我是': 'I am an owner at ',
     '登录并完成房屋认证后，这里会显示你房屋的完整信息（户型、面积、单价、销售总价）和你的贷款方案；这些信息仅你本人可见。': 'After logging in and verifying your home, this page shows your full home details (layout, areas, unit price, total price) and your loan plans. Only you can see this.',
     '提交后将在管家处版块生成维修帖，状态为待处理，物业会收到通知。联系方式、预约时间和精确房号只留给物业，不写进帖子正文。': 'Submitting creates a repair post in the Property board with status Pending, and property management is notified. Contact details, appointment time and exact flat number stay with property management only and are not written into the post.',
     '你还没有认证房屋。维修申报需先完成房屋认证；如为租户或代报，请联系物业或业委会。': 'You have not verified a home yet. Repair requests require home verification first; tenants or those reporting for others, please contact property management or the owners committee.',
@@ -501,8 +548,42 @@
     });
     if (!exactOnly) document.querySelectorAll('option').forEach(function (el) {
       if (!originals.has(el)) originals.set(el, el.textContent);
-      el.textContent = dictTranslate(originals.get(el));
+      var o = originals.get(el).trim();
+      var m;
+      if ((m = o.match(/^(\d+)栋$/))) el.textContent = 'Building ' + m[1];
+      else if ((m = o.match(/^([\d一二三四五六七八九十]+)单元$/))) el.textContent = 'Unit ' + ({'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10}[m[1]] || m[1]);
+      else el.textContent = dictTranslate(originals.get(el));
     });
+    // Complaint generated text lives in a textarea value (not a text
+    // node): translate the fixed template locally. The estate name
+    // and the user's own description stay exactly as written and
+    // never leave the browser.
+    if (!exactOnly) {
+      var out = document.getElementById('ch-out');
+      if (out && /[\u4e00-\u9fff]/.test(out.value)) {
+        var v = out.value
+          .replace(/(\d+)栋/g, 'Building $1 ')
+          .replace(/([\d一二三四五六七八九十]+)单元/g, function (_, n) { return 'Unit ' + ({'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10}[n] || n) + ' '; })
+          .replace(/(\d+)室/g, 'Room $1')
+          .replace(/(\d{4})年(\d{1,2})月(\d{1,2})日/g, '$1-$2-$3');
+        out.value = dictTranslate(v)
+          .replace(/([^\x00-\xff])(Building|Unit|Room)/g, '$1 $2')
+          .replace(/，/g, ', ').replace(/。/g, '. ')
+          .replace(/\s+([,.])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+      }
+      // Regeneration on control change rewrites the Chinese template;
+      // re-apply the dictionary right after.
+      var helper = document.getElementById('complaint-helper');
+      if (helper && !helper.dataset.translateBound) {
+        helper.dataset.translateBound = '1';
+        helper.addEventListener('change', function () {
+          setTimeout(function () { if (current === 'en') applyDict(false); }, 60);
+        });
+        helper.addEventListener('input', function () {
+          setTimeout(function () { if (current === 'en') applyDict(false); }, 60);
+        });
+      }
+    }
     if (!window.__siteTranslateTitle) window.__siteTranslateTitle = document.title;
     document.title = dictTranslate(window.__siteTranslateTitle);
   }
