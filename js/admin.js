@@ -12,20 +12,13 @@
       || (e && e.message) || '请求失败，请重试。';
   }
 
-  // Four engines, each with its own switch, priority (smaller first)
+  // Three engines, each with its own switch, priority (smaller first)
   // and config fields. Defaults: Google + MyMemory on.
   var ENGINES = [
     {
       id: 'google', name: 'Google 翻译',
       help: '服务器代理 Google，访客不直连。非官方端点无公开配额、按服务器 IP 限流。无需配置。',
       fields: []
-    },
-    {
-      id: 'deepl', name: 'DeepL',
-      help: '填 API Key 后开启。Free 版 key 以 :fx 结尾会自动走 api-free 域名。',
-      fields: [
-        { key: 'deepl_key', type: 'password', label: 'DeepL API Key', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx' }
-      ]
     },
     {
       id: 'libretranslate', name: 'LibreTranslate（自建）',
@@ -113,12 +106,12 @@
           m('label', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, [
             '优先级',
             m('input.FormControl', {
-              type: 'number', min: 1, max: 4, step: 1,
+              type: 'number', min: 1, max: 3, step: 1,
               style: { width: '70px' },
               value: self.values[priorityKey] || '',
               oninput: function (ev) { self.values[priorityKey] = ev.target.value; }
             }),
-            m('span', '（数字越小越先用，1–4）')
+            m('span', '（数字越小越先用，1–3）')
           ])
         ]),
         m('p', e.help)
@@ -147,7 +140,7 @@
       var self = this;
       return m('div.container', [
         m('h2', '全站翻译'),
-        m('p', '英文翻译引擎可逐个开启/关闭，并用优先级排序（默认 Google → DeepL → LibreTranslate → MyMemory，默认开启 Google + MyMemory）。排在前面的不可用或被限流时，自动用下一家补齐。繁體在本机 OpenCC 转换，不出服务器。'),
+        m('p', '英文翻译引擎可逐个开启/关闭，并用优先级排序（默认 Google → LibreTranslate → MyMemory，默认开启 Google + MyMemory）。排在前面的不可用或被限流时，自动用下一家补齐。繁體在本机 OpenCC 转换，不出服务器。'),
         this.notice ? m('div.Alert.Alert--success', this.notice) : null,
         this.error ? m('div.Alert.Alert--error', this.error) : null,
         ENGINES.map(function (e) { return self.engineSection(e); }),

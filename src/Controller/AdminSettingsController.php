@@ -13,8 +13,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Admin settings for the translation fallback engines. Google is the
  * primary English engine; when it is unavailable the controller falls
- * back to DeepL (key), a self-hosted LibreTranslate (URL + optional
- * key) and MyMemory (optional contact email raises its daily quota).
+ * back to a self-hosted LibreTranslate (URL + optional key) and
+ * MyMemory (optional contact email raises its daily quota).
  * Values live in the settings table only, never in this repo.
  */
 class AdminSettingsController implements RequestHandlerInterface
@@ -23,9 +23,6 @@ class AdminSettingsController implements RequestHandlerInterface
     private const FIELDS = [
         'google_enabled' => 'leungking-site-translate.google_enabled',
         'google_priority' => 'leungking-site-translate.google_priority',
-        'deepl_enabled' => 'leungking-site-translate.deepl_enabled',
-        'deepl_priority' => 'leungking-site-translate.deepl_priority',
-        'deepl_key' => 'leungking-site-translate.deepl_key',
         'libretranslate_enabled' => 'leungking-site-translate.libretranslate_enabled',
         'libretranslate_priority' => 'leungking-site-translate.libretranslate_priority',
         'libretranslate_url' => 'leungking-site-translate.libretranslate_url',
@@ -37,19 +34,17 @@ class AdminSettingsController implements RequestHandlerInterface
     ];
 
     /** Shown when a switch/priority was never saved: Google and
-     *  MyMemory on; DeepL/LibreTranslate on only if already
+     *  MyMemory on; LibreTranslate on only if already
      *  configured before switches existed. */
     private function defaults(): array
     {
         return [
             'google_enabled' => '1',
             'google_priority' => '1',
-            'deepl_enabled' => trim((string) ($this->settings->get('leungking-site-translate.deepl_key') ?? '')) !== '' ? '1' : '0',
-            'deepl_priority' => '2',
             'libretranslate_enabled' => trim((string) ($this->settings->get('leungking-site-translate.libretranslate_url') ?? '')) !== '' ? '1' : '0',
-            'libretranslate_priority' => '3',
+            'libretranslate_priority' => '2',
             'mymemory_enabled' => '1',
-            'mymemory_priority' => '4',
+            'mymemory_priority' => '3',
         ];
     }
 
@@ -83,8 +78,8 @@ class AdminSettingsController implements RequestHandlerInterface
             }
             if (str_ends_with($field, '_priority')) {
                 $n = (int) $value;
-                if ($n < 1 || $n > 4) {
-                    return new JsonResponse(['errors' => [['detail' => '优先级须为 1–4。']]], 422);
+                if ($n < 1 || $n > 3) {
+                    return new JsonResponse(['errors' => [['detail' => '优先级须为 1–3。']]], 422);
                 }
                 $value = (string) $n;
             }

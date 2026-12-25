@@ -222,7 +222,7 @@ class TranslateController implements RequestHandlerInterface
 
         // Engines are individually switchable and ordered by the
         // admin priority settings (smaller first; default Google >
-        // DeepL > LibreTranslate > MyMemory, Google + MyMemory on).
+        // LibreTranslate > MyMemory, Google + MyMemory on).
         // Each enabled engine fills whatever strings are still
         // missing; protected terms / intact checks apply to all.
         $setting = fn ($k) => trim((string) ($this->settings->get('leungking-site-translate.' . $k) ?? ''));
@@ -233,27 +233,7 @@ class TranslateController implements RequestHandlerInterface
         };
         $priority = function ($id, $default) use ($setting) {
             $n = (int) $setting($id . '_priority');
-            return ($n >= 1 && $n <= 4) ? $n : $default;
-        };
-
-        $deepl = function ($t) use ($protect, $restore, $setting) {
-            $key = $setting('deepl_key');
-            if ($key === '') return null;
-            $host = str_ends_with($key, ':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
-            $ch = curl_init('https://' . $host . '/v2/translate');
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT => 10,
-                CURLOPT_POST => true,
-                CURLOPT_HTTPHEADER => ['Authorization: DeepL-Auth-Key ' . $key, 'Content-Type: application/json'],
-                CURLOPT_POSTFIELDS => json_encode(['text' => [$protect($t)], 'source_lang' => 'ZH', 'target_lang' => 'EN']),
-            ]);
-            $body = curl_exec($ch);
-            $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-            curl_close($ch);
-            $data = $code === 200 && $body ? json_decode($body, true) : null;
-            return !empty($data['translations'][0]['text'])
-                ? $restore(trim($data['translations'][0]['text'])) : null;
+            return ($n >= 1 && $n <= 3) ? $n : $default;
         };
 
         $libre = function ($t) use ($protect, $restore, $setting) {
@@ -380,11 +360,9 @@ class TranslateController implements RequestHandlerInterface
         $engines = [
             ['id' => 'google', 'prio' => $priority('google', 1),
              'on' => $enabled('google', true), 'batch' => $googleBatch, 'one' => null],
-            ['id' => 'deepl', 'prio' => $priority('deepl', 2),
-             'on' => $enabled('deepl', $setting('deepl_key') !== ''), 'batch' => null, 'one' => $deepl],
-            ['id' => 'libretranslate', 'prio' => $priority('libretranslate', 3),
+            ['id' => 'libretranslate', 'prio' => $priority('libretranslate', 2),
              'on' => $enabled('libretranslate', $setting('libretranslate_url') !== ''), 'batch' => null, 'one' => $libre],
-            ['id' => 'mymemory', 'prio' => $priority('mymemory', 4),
+            ['id' => 'mymemory', 'prio' => $priority('mymemory', 3),
              'on' => $enabled('mymemory', true), 'batch' => null, 'one' => $mymemory],
         ];
         // Stable sort by priority; ties keep the default order above.

@@ -7,14 +7,14 @@
 - **EN**：浏览器只连本站，服务器代理 Google 翻译，访客无需直连 Google。术语保护：站点配置的专名（设置 `leungking-site-translate.protected_terms`，逗号分隔，存数据库不入仓库）永不译成英文（占位符往返校验，丢失则回退原文不缓存）。
 - **繁體**：服务器本地 OpenCC（`s2twp`）转换 + Flarum 繁体语言包（`flarum-lang/chinese-traditional`），不外发。
 - **自研插件页**（我的房屋 / 房贷计算 / 报修 / 选举 / 投诉助手）：英文走前端本地词典（`js/forum.js` 内 `DICT_EN`，含下拉选项、占位符与投诉生成文本的固定模板；小区名与用户自填简述原样保留），房号、金额、面积、日期、昵称等动态值**绝不**送翻译接口；繁體走本地 OpenCC。
-- **EN 备选引擎**（Google 非官方端点无公开配额、按 IP 限流，429/不可用时自动切换，成功结果同样进缓存）：① DeepL，设置 `leungking-site-translate.deepl_key`（Free 旧计划 50 万字/月，新 Developer 计划为一次性额度，以账号为准）；② 自建 LibreTranslate，设置 `leungking-site-translate.libretranslate_url`（可选 `.libretranslate_key`），无配额、受主机 CPU/内存限制；③ MyMemory，无需 key，匿名 5,000 字/天（按服务器 IP），设置 `leungking-site-translate.mymemory_email` 后 50,000 字/天，单次请求 500 字节上限，超长串自动按句/分句切成 ≤450 字节分段逐段翻译再拼接（任一段失败整串回退下一引擎，不展示半译文）。
+- **EN 备选引擎**（Google 非官方端点无公开配额、按 IP 限流，429/不可用时自动切换，成功结果同样进缓存）：① 自建 LibreTranslate，设置 `leungking-site-translate.libretranslate_url`（可选 `.libretranslate_key`），无配额、受主机 CPU/内存限制；② MyMemory，无需 key，匿名 5,000 字/天（按服务器 IP），设置 `leungking-site-translate.mymemory_email` 后 50,000 字/天，单次请求 500 字节上限，超长串自动按句/分句切成 ≤450 字节分段逐段翻译再拼接（任一段失败整串回退下一引擎，不展示半译文）。
 - **昵称/用户名**永不翻译。
 - 缓存：SQLite `storage/translate-cache/cache.sqlite`（与旧 `public/translate-api.php` 同位置，升级不丢缓存）。限流 90 次/分钟/IP；上游不可用时回退原文，不白屏。
 - 接口：`POST /api/site-translate`（扩展路由，替代旧散文件 `public/translate-api.php` 与 `custom_footer` 注入）。
 
 ## 后台设置
 
-后台 → 扩展 → 全站翻译：Google / DeepL / LibreTranslate / MyMemory 四家各有开关与优先级（1–4，数字越小越先用；默认 Google → DeepL → LibreTranslate → MyMemory，默认开启 Google + MyMemory），各自配置（DeepL key、LibreTranslate 地址及可选 key、MyMemory 联系邮箱）与不翻译的专名均可直接填写保存、立即生效。
+后台 → 扩展 → 全站翻译：Google / LibreTranslate / MyMemory 三家各有开关与优先级（1–3，数字越小越先用；默认 Google → LibreTranslate → MyMemory，默认开启 Google + MyMemory），各自配置（LibreTranslate 地址及可选 key、MyMemory 联系邮箱）与不翻译的专名均可直接填写保存、立即生效。
 
 ## 依赖
 
