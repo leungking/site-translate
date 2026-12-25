@@ -2,6 +2,7 @@
 
 use Flarum\Extend;
 use Hooey\SiteTranslate\Controller\AdminSettingsController;
+use Hooey\SiteTranslate\Console\WarmCacheCommand;
 use Hooey\SiteTranslate\Controller\TranslateController;
 
 return [
@@ -19,6 +20,8 @@ return [
         ->default('leungking-site-translate.libretranslate_key', '')
         ->default('leungking-site-translate.mymemory_email', '')
         ->default('leungking-site-translate.protected_terms', ''),
+    (new Extend\Console())
+        ->command(WarmCacheCommand::class),
     (new Extend\Routes('api'))
         ->post('/site-translate', 'site-translate', TranslateController::class)
         ->get('/hooey/admin/site-translate-settings', 'hooey.admin.site-translate-settings', AdminSettingsController::class)

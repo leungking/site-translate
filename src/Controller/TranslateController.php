@@ -20,10 +20,10 @@ use Psr\Http\Server\RequestHandlerInterface;
  * SQLite under storage/translate-cache (same location as the former
  * public/translate-api.php, so the existing cache is reused as-is).
  *
- * Abuse/perf guards: one request gets an 7-second total budget
+ * Abuse/perf guards: one request gets a 2-second total budget
  * (whatever is translated by then is returned, the rest falls back
  * to the original text and the browser retries later), each engine
- * call is capped at 5s and by the remaining budget, at most 8
+ * call is capped at 1.5s and by the remaining budget, at most 8
  * translation requests run concurrently, per-IP rate limiting is
  * atomic under a file lock, rate-limit files are cleaned up hourly
  * and the SQLite cache is capped (oldest rows evicted). Text that
@@ -34,9 +34,9 @@ use Psr\Http\Server\RequestHandlerInterface;
 class TranslateController implements RequestHandlerInterface
 {
     /** Total wall-clock budget for one request, seconds. */
-    private const BUDGET = 7.0;
+    private const BUDGET = 2.0;
     /** Per-engine-call timeout cap, seconds. */
-    private const ENGINE_TIMEOUT = 5.0;
+    private const ENGINE_TIMEOUT = 1.5;
     /** Max concurrent translation requests (worker protection). */
     private const MAX_CONCURRENT = 8;
     /** Cache caps: evict oldest beyond these. */
@@ -44,8 +44,52 @@ class TranslateController implements RequestHandlerInterface
     private const CACHE_KEEP_ROWS = 40000;
     private const CACHE_MAX_BYTES = 200 * 1024 * 1024;
 
+    /** True while the background warm command runs: longer per-call
+     *  timeout, and failures are not re-queued. */
+    private bool $warming = false;
+
     public function __construct(private Paths $paths, private SettingsRepositoryInterface $settings)
     {
+    }
+
+    /**
+     * Background cache pre-warm (cron, site-translate:warm): translate
+     * queued strings with a generous budget so the next visitor hits
+     * the cache instead of waiting on an engine.
+     */
+    public function warm(array $texts, string $target): void
+    {
+        $cacheDir = $this->paths->storage . '/translate-cache';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+        $this->warming = true;
+        try {
+            $this->translate($texts, $target, $cacheDir, microtime(true) + 55.0);
+        } finally {
+            $this->warming = false;
+        }
+    }
+
+    /** Queue untranslated strings for the background warm cron. */
+    private function queueWarm(array $texts, string $target, string $cacheDir): void
+    {
+        if ($this->warming || !$texts) {
+            return;
+        }
+        $file = $cacheDir . '/warm-queue.jsonl';
+        if (@filesize($file) > 5 * 1024 * 1024) {
+            return;
+        }
+        $lines = '';
+        foreach ($texts as $t) {
+            if (!self::isSensitive($t)) {
+                $lines .= json_encode(['t' => $t, 'target' => $target], JSON_UNESCAPED_UNICODE) . "\n";
+            }
+        }
+        if ($lines !== '') {
+            @file_put_contents($file, $lines, FILE_APPEND | LOCK_EX);
+        }
     }
 
     /** Proper names that must never be translated, from site settings
@@ -194,6 +238,16 @@ class TranslateController implements RequestHandlerInterface
             } else {
                 $this->translateEnglish(array_keys($uniq), $uniq, $results, $save, $deadline);
             }
+            // Whatever is still original text (budget spent / engine
+            // down) is returned as-is now and pre-warmed in the
+            // background, so a later visit reads it from cache.
+            $untranslated = [];
+            foreach ($uniq as $t => $idxs) {
+                if (($results[$idxs[0]] ?? null) === (string) $t) {
+                    $untranslated[] = (string) $t;
+                }
+            }
+            $this->queueWarm($untranslated, $target, $cacheDir);
             $this->pruneCache($db, $cacheDir);
         }
 
@@ -350,7 +404,7 @@ class TranslateController implements RequestHandlerInterface
     /** Seconds left for an engine call, capped; <=0 means skip. */
     private function timeout(float $deadline): float
     {
-        return min(self::ENGINE_TIMEOUT, $deadline - microtime(true));
+        return min($this->warming ? 10.0 : self::ENGINE_TIMEOUT, $deadline - microtime(true));
     }
 
     /**
