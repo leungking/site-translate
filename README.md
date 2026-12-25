@@ -14,7 +14,7 @@
 
 ## 后台设置
 
-后台 → 扩展 → 全站翻译：DeepL API Key、LibreTranslate 地址（及可选 key）、MyMemory 联系邮箱、不翻译的专名，均可直接填写保存、立即生效；全部留空也能用（MyMemory 匿名额度兜底）。
+后台 → 扩展 → 全站翻译：Google / DeepL / LibreTranslate / MyMemory 四家各有开关与优先级（1–4，数字越小越先用；默认 Google → DeepL → LibreTranslate → MyMemory，默认开启 Google + MyMemory），各自配置（DeepL key、LibreTranslate 地址及可选 key、MyMemory 联系邮箱）与不翻译的专名均可直接填写保存、立即生效。
 
 ## 依赖
 

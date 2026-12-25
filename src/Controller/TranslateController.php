@@ -220,137 +220,154 @@ class TranslateController implements RequestHandlerInterface
         }
         if ($cur) $chunks[] = $cur;
 
-        // Fallback engines, tried in order when Google is unavailable
-        // or rate-limited (the unofficial endpoint has no published
-        // quota; limits are IP-based and undocumented):
-        //  1. DeepL API Free, if a key is configured in settings
-        //     (leungking-site-translate.deepl_key; 500k chars/month
-        //     on the legacy Free plan, newer Developer plan is a
-        //     one-time allowance — check the account).
-        //  2. Self-hosted LibreTranslate, if an endpoint is
-        //     configured (leungking-site-translate.libretranslate_url,
-        //     optional .libretranslate_key). No quota; bounded by
-        //     the host's CPU/RAM.
-        //  3. MyMemory, no key needed: 5,000 chars/day anonymous per
-        //     server IP, 50,000/day with a contact email in settings
-        //     (leungking-site-translate.mymemory_email). 500-byte
-        //     per-request cap, so long strings are skipped.
-        // Fallback results are cached exactly like Google results,
-        // and protected terms / intact checks apply unchanged.
-        $fallback = function ($t) use ($protect, $restore) {
+        // Engines are individually switchable and ordered by the
+        // admin priority settings (smaller first; default Google >
+        // DeepL > LibreTranslate > MyMemory, Google + MyMemory on).
+        // Each enabled engine fills whatever strings are still
+        // missing; protected terms / intact checks apply to all.
+        $setting = fn ($k) => trim((string) ($this->settings->get('leungking-site-translate.' . $k) ?? ''));
+        $enabled = function ($id, $configured) use ($setting) {
+            $v = $setting($id . '_enabled');
+            if ($v === '') return $configured; // never saved: legacy behaviour
+            return $v === '1';
+        };
+        $priority = function ($id, $default) use ($setting) {
+            $n = (int) $setting($id . '_priority');
+            return ($n >= 1 && $n <= 4) ? $n : $default;
+        };
+
+        $deepl = function ($t) use ($protect, $restore, $setting) {
+            $key = $setting('deepl_key');
+            if ($key === '') return null;
+            $host = str_ends_with($key, ':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
+            $ch = curl_init('https://' . $host . '/v2/translate');
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 10,
+                CURLOPT_POST => true,
+                CURLOPT_HTTPHEADER => ['Authorization: DeepL-Auth-Key ' . $key, 'Content-Type: application/json'],
+                CURLOPT_POSTFIELDS => json_encode(['text' => [$protect($t)], 'source_lang' => 'ZH', 'target_lang' => 'EN']),
+            ]);
+            $body = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_close($ch);
+            $data = $code === 200 && $body ? json_decode($body, true) : null;
+            return !empty($data['translations'][0]['text'])
+                ? $restore(trim($data['translations'][0]['text'])) : null;
+        };
+
+        $libre = function ($t) use ($protect, $restore, $setting) {
+            $url = $setting('libretranslate_url');
+            if ($url === '') return null;
+            $payload = ['q' => $protect($t), 'source' => 'zh', 'target' => 'en', 'format' => 'text'];
+            $key = $setting('libretranslate_key');
+            if ($key !== '') $payload['api_key'] = $key;
+            $ch = curl_init(rtrim($url, '/') . '/translate');
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 15,
+                CURLOPT_POST => true,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                CURLOPT_POSTFIELDS => json_encode($payload),
+            ]);
+            $body = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_close($ch);
+            $data = $code === 200 && $body ? json_decode($body, true) : null;
+            return !empty($data['translatedText'])
+                ? $restore(trim($data['translatedText'])) : null;
+        };
+
+        $mymemory = function ($t) use ($protect, $restore, $setting) {
             $q = $protect($t);
-            $deeplKey = trim((string) $this->settings->get('leungking-site-translate.deepl_key', ''));
-            if ($deeplKey !== '') {
-                $host = str_ends_with($deeplKey, ':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
-                $ch = curl_init('https://' . $host . '/v2/translate');
-                curl_setopt_array($ch, [
-                    CURLOPT_RETURNTRANSFER => true,
-                    CURLOPT_TIMEOUT => 10,
-                    CURLOPT_POST => true,
-                    CURLOPT_HTTPHEADER => ['Authorization: DeepL-Auth-Key ' . $deeplKey, 'Content-Type: application/json'],
-                    CURLOPT_POSTFIELDS => json_encode(['text' => [$q], 'source_lang' => 'ZH', 'target_lang' => 'EN']),
-                ]);
-                $body = curl_exec($ch);
-                $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-                curl_close($ch);
-                $data = $code === 200 && $body ? json_decode($body, true) : null;
-                if (!empty($data['translations'][0]['text'])) {
-                    return $restore(trim($data['translations'][0]['text']));
-                }
-            }
-            $libreUrl = trim((string) $this->settings->get('leungking-site-translate.libretranslate_url', ''));
-            if ($libreUrl !== '') {
-                $payload = ['q' => $q, 'source' => 'zh', 'target' => 'en', 'format' => 'text'];
-                $libreKey = trim((string) $this->settings->get('leungking-site-translate.libretranslate_key', ''));
-                if ($libreKey !== '') $payload['api_key'] = $libreKey;
-                $ch = curl_init(rtrim($libreUrl, '/') . '/translate');
-                curl_setopt_array($ch, [
-                    CURLOPT_RETURNTRANSFER => true,
-                    CURLOPT_TIMEOUT => 15,
-                    CURLOPT_POST => true,
-                    CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-                    CURLOPT_POSTFIELDS => json_encode($payload),
-                ]);
-                $body = curl_exec($ch);
-                $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-                curl_close($ch);
-                $data = $code === 200 && $body ? json_decode($body, true) : null;
-                if (!empty($data['translatedText'])) {
-                    return $restore(trim($data['translatedText']));
-                }
-            }
-            if (strlen($q) <= 480) {
-                $url = 'https://api.mymemory.translated.net/get?q=' . urlencode($q) . '&langpair=zh-CN|en';
-                $email = trim((string) $this->settings->get('leungking-site-translate.mymemory_email', ''));
-                if ($email !== '') $url .= '&de=' . urlencode($email);
-                $ch = curl_init($url);
-                curl_setopt_array($ch, [
-                    CURLOPT_RETURNTRANSFER => true,
-                    CURLOPT_TIMEOUT => 10,
-                    CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
-                ]);
-                $body = curl_exec($ch);
-                $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-                curl_close($ch);
-                $data = $code === 200 && $body ? json_decode($body, true) : null;
-                $text = $data['responseData']['translatedText'] ?? null;
-                if ($text && (string) ($data['responseStatus'] ?? '') === '200'
-                    && empty($data['quotaFinished'])
-                    && !preg_match('/MYMEMORY WARNING|INVALID|QUERY LENGTH LIMIT/i', $text)) {
-                    return $restore(trim($text));
-                }
+            if (strlen($q) > 480) return null; // 500-byte request cap
+            $url = 'https://api.mymemory.translated.net/get?q=' . urlencode($q) . '&langpair=zh-CN|en';
+            $email = $setting('mymemory_email');
+            if ($email !== '') $url .= '&de=' . urlencode($email);
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 10,
+                CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+            ]);
+            $body = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_close($ch);
+            $data = $code === 200 && $body ? json_decode($body, true) : null;
+            $text = $data['responseData']['translatedText'] ?? null;
+            if ($text && (string) ($data['responseStatus'] ?? '') === '200'
+                && empty($data['quotaFinished'])
+                && !preg_match('/MYMEMORY WARNING|INVALID|QUERY LENGTH LIMIT/i', $text)) {
+                return $restore(trim($text));
             }
             return null;
         };
 
-        foreach ($chunks as $chunk) {
-            $done = false;
-            if (count($chunk) > 1) {
-                $joined = $google(implode("\n@@@\n", array_map($protect, $chunk)));
-                if ($joined === null) {
-                    // Google unavailable/rate-limited: per-string
-                    // fallback engines instead of originals.
-                    foreach ($chunk as $t) {
-                        $translated = $fallback($t);
-                        if ($translated === null || $translated === '' || !$intact($t, $translated)) {
-                            $translated = $t;
-                        } else {
-                            $save($t, $translated);
-                        }
-                        foreach ($uniq[$t] as $i) $results[$i] = $translated;
-                    }
-                    $done = true;
-                } else {
-                    $parts = array_map(fn ($p) => $restore(trim($p)), explode('@@@', $joined));
-                    if (count($parts) === count($chunk) && !in_array('', $parts, true)) {
-                        foreach ($chunk as $k => $t) {
-                            if ($intact($t, $parts[$k])) {
-                                $save($t, $parts[$k]);
-                                foreach ($uniq[$t] as $i) $results[$i] = $parts[$k];
-                            } else {
-                                foreach ($uniq[$t] as $i) $results[$i] = $t;
-                            }
-                        }
-                        $done = true;
-                    }
-                }
+        // Google keeps its joined-batch fast path (~30x fewer
+        // upstream requests); other engines run per string.
+        $googleBatch = function (array $chunk) use ($google, $protect, $restore) {
+            if (count($chunk) === 1) {
+                $out = $google($protect($chunk[0]));
+                return $out === null ? [] : [$chunk[0] => $restore(trim($out))];
             }
-            if (!$done) {
+            $joined = $google(implode("\n@@@\n", array_map($protect, $chunk)));
+            if ($joined === null) return [];
+            $parts = array_map(fn ($p) => $restore(trim($p)), explode('@@@', $joined));
+            if (count($parts) !== count($chunk) || in_array('', $parts, true)) {
+                // Segment mismatch: per-string Google instead.
+                $map = [];
                 foreach ($chunk as $t) {
-                    $translated = $google($protect($t));
-                    if ($translated !== null) {
-                        $translated = $restore(trim($translated));
-                    } else {
-                        $translated = $fallback($t);
-                    }
-                    if ($translated === null || $translated === '' || !$intact($t, $translated)) {
-                        $translated = $t; // fallback: original, not cached
-                    } else {
-                        $save($t, $translated);
-                    }
-                    foreach ($uniq[$t] as $i) $results[$i] = $translated;
+                    $out = $google($protect($t));
+                    if ($out !== null) $map[$t] = $restore(trim($out));
                 }
+                return $map;
+            }
+            return array_combine($chunk, $parts);
+        };
+
+        $engines = [
+            ['id' => 'google', 'prio' => $priority('google', 1),
+             'on' => $enabled('google', true), 'batch' => $googleBatch, 'one' => null],
+            ['id' => 'deepl', 'prio' => $priority('deepl', 2),
+             'on' => $enabled('deepl', $setting('deepl_key') !== ''), 'batch' => null, 'one' => $deepl],
+            ['id' => 'libretranslate', 'prio' => $priority('libretranslate', 3),
+             'on' => $enabled('libretranslate', $setting('libretranslate_url') !== ''), 'batch' => null, 'one' => $libre],
+            ['id' => 'mymemory', 'prio' => $priority('mymemory', 4),
+             'on' => $enabled('mymemory', true), 'batch' => null, 'one' => $mymemory],
+        ];
+        // Stable sort by priority; ties keep the default order above.
+        usort($engines, fn ($a, $b) => $a['prio'] <=> $b['prio']);
+
+        foreach ($chunks as $chunk) {
+            $remaining = $chunk;
+            foreach ($engines as $engine) {
+                if (!$remaining) break;
+                if (!$engine['on']) continue;
+                $got = [];
+                if ($engine['batch']) {
+                    $got = ($engine['batch'])($remaining);
+                } else {
+                    foreach ($remaining as $t) {
+                        $out = ($engine['one'])($t);
+                        if ($out !== null && $out !== '') $got[$t] = $out;
+                    }
+                }
+                $next = [];
+                foreach ($remaining as $t) {
+                    if (isset($got[$t]) && $got[$t] !== '' && $intact($t, $got[$t])) {
+                        $save($t, $got[$t]);
+                        foreach ($uniq[$t] as $i) $results[$i] = $got[$t];
+                    } else {
+                        $next[] = $t;
+                    }
+                }
+                $remaining = $next;
+            }
+            foreach ($remaining as $t) {
+                // No engine produced it: original, not cached.
+                foreach ($uniq[$t] as $i) $results[$i] = $t;
             }
         }
     }
 }
+
