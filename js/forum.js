@@ -225,7 +225,7 @@
     '请主管部门督促物业公示停车收费依据与管理规则，规范停车管理。': 'Please urge property management to publish the parking fee basis and management rules, and standardize parking management.',
     '请主管部门核实噪音来源，督促责任方整改并答复处理结果。': 'Please verify the noise source, urge the responsible party to rectify it, and reply with the result.',
     '请主管部门核实处理并答复处理结果。': 'Please verify, handle and reply with the result.',
-    '复制小程序名「@深圳-民意速办」并打开微信': 'Copy applet name "@深圳-民意速办" and open WeChat',
+    '复制「@深圳-民意速办」并打开微信': 'Copy "@深圳-民意速办" and open WeChat',
     '已复制，去民意速办粘贴提交。': 'Copied; paste it in 民意速办 to submit.',
     '回填工单号需先登录论坛。': 'Please log in to the forum to file a ticket number.',
     '这个工单号已回填过。': 'This ticket number has already been filed.',
