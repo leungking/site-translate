@@ -127,8 +127,6 @@
     '住房公积金': 'Housing fund',
     '深圳市医疗保障局': 'Shenzhen Healthcare Security Bureau',
     '深圳市人力资源和社会保障局': 'Shenzhen HR and Social Security Bureau',
-    '今日外地车牌限行': 'Non-local plates restricted today',
-    '今日外地车牌不限行': 'No plate restriction today',
     '卫健委': 'Health Commission',
     '住建局': 'Housing Bureau',
     '医保局': 'Healthcare Security',
