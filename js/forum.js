@@ -78,6 +78,17 @@
   // numbers, amounts, areas, dates, nicknames) are never sent to any
   // translation API. Longest keys first so composite strings win.
   var DICT_EN = {
+    '预警': 'Warnings',
+    '气象预警': 'Weather warning',
+    '台风': 'Typhoon',
+    '地震': 'Earthquake',
+    '中心距此约': 'centre about ',
+    '距此约': 'about ',
+    '公里': 'km',
+    '最大风速': 'max wind ',
+    '米/秒': 'm/s',
+    '中央气象台台风网': 'CMA Typhoon',
+    '中央气象台': 'CMA',
     '便民信息': 'Community Info',
     '停水 / 停电 / 燃气 / 预警': 'Water / Power / Gas / Warnings',
     '停水查询': 'Water outage',
