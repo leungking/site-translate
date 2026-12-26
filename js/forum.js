@@ -574,6 +574,42 @@
     return SKIP_PATHS.some(function (re) { return re.test(location.pathname); });
   }
 
+
+  // Font size: standard / large / xlarge, persisted, whole site.
+  var FONT_SIZES = [
+    { id: 'standard', label: '标准' },
+    { id: 'large', label: '大' },
+    { id: 'xlarge', label: '特大' }
+  ];
+  var fontSize = localStorage.getItem('site-font-size');
+  if (!FONT_SIZES.some(function (f) { return f.id === fontSize; })) fontSize = 'standard';
+  var fontStyle = document.createElement('style');
+  fontStyle.id = 'site-font-size-style';
+  fontStyle.textContent =
+    'html[data-font-size="large"] body{font-size:15px}' +
+    'html[data-font-size="large"]{--post-font-size:17px}' +
+    'html[data-font-size="xlarge"] body{font-size:17px}' +
+    'html[data-font-size="xlarge"]{--post-font-size:19px}' +
+    'html[data-font-size="large"] h1{font-size:28px}html[data-font-size="large"] h2{font-size:23px}html[data-font-size="large"] h3{font-size:19px}' +
+    'html[data-font-size="xlarge"] h1{font-size:32px}html[data-font-size="xlarge"] h2{font-size:26px}html[data-font-size="xlarge"] h3{font-size:21px}' +
+    'html[data-font-size="large"] .Button,html[data-font-size="large"] .FormControl,html[data-font-size="large"] input,html[data-font-size="large"] select,html[data-font-size="large"] textarea{font-size:15px}' +
+    'html[data-font-size="xlarge"] .Button,html[data-font-size="xlarge"] .FormControl,html[data-font-size="xlarge"] input,html[data-font-size="xlarge"] select,html[data-font-size="xlarge"] textarea{font-size:17px}' +
+    '#site-translate-switch{font-size:13px!important}';
+  document.head.appendChild(fontStyle);
+  document.documentElement.setAttribute('data-font-size', fontSize);
+  function applyFontSize(id) {
+    fontSize = id;
+    localStorage.setItem('site-font-size', id);
+    document.documentElement.setAttribute('data-font-size', id);
+    box.querySelectorAll('button[data-font]').forEach(function (b) {
+      var on = b.getAttribute('data-font') === id;
+      b.classList.toggle('is-current', on);
+      b.style.background = on ? 'var(--primary-color,#0f766e)' : 'transparent';
+      b.style.color = on ? '#fff' : '';
+      b.style.fontWeight = on ? '700' : '400';
+    });
+  }
+
   // Switcher: collapsed to a single round button showing only the
   // current language (简 / 繁 / EN) on every device. Tap to expand
   // the three options; picking one collapses and switches. Auto-
@@ -581,7 +617,7 @@
   var box = document.createElement('div');
   box.id = 'site-translate-switch';
   box.className = 'is-collapsed';
-  box.setAttribute('style', 'position:fixed;right:14px;bottom:84px;z-index:1040;display:flex;gap:2px;background:var(--body-bg,#fff);border:1px solid color-mix(in srgb, var(--primary-color,#0f766e) 55%, var(--text-color,#111));border-radius:999px;padding:3px;box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:13px;line-height:1');
+  box.setAttribute('style', 'position:fixed;right:14px;bottom:84px;z-index:1040;display:flex;flex-direction:column;gap:2px;align-items:stretch;background:var(--body-bg,#fff);border:1px solid color-mix(in srgb, var(--primary-color,#0f766e) 55%, var(--text-color,#111));border-radius:18px;padding:3px;box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:13px;line-height:1');
   var collapseTimer = null;
   function collapse() {
     box.classList.add('is-collapsed');
@@ -590,8 +626,11 @@
   function expand() {
     box.classList.remove('is-collapsed');
     if (collapseTimer) clearTimeout(collapseTimer);
-    collapseTimer = setTimeout(collapse, 3000);
+    collapseTimer = setTimeout(collapse, 6000);
   }
+  var langRow = document.createElement('div');
+  langRow.setAttribute('style', 'display:flex;gap:2px;justify-content:center');
+  box.appendChild(langRow);
   LANGS.forEach(function (l) {
     var b = document.createElement('button');
     b.type = 'button';
@@ -605,8 +644,23 @@
       collapse();
       if (l.id !== current) setLang(l.id);
     });
-    box.appendChild(b);
+    langRow.appendChild(b);
   });
+  var fontRow = document.createElement('div');
+  fontRow.id = 'site-font-row';
+  fontRow.setAttribute('style', 'display:flex;gap:2px;justify-content:center;border-top:1px solid rgba(128,128,128,.25);padding-top:2px');
+  FONT_SIZES.forEach(function (f) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = f.label;
+    b.setAttribute('data-font', f.id);
+    b.setAttribute('aria-label', '字号' + f.label);
+    b.setAttribute('style', 'border:0;background:transparent;color:color-mix(in srgb, var(--primary-color,#0f766e) 55%, var(--text-color,#111));border-radius:999px;padding:6px 10px;cursor:pointer;font:inherit;min-width:34px;min-height:32px');
+    b.addEventListener('click', function (e) { e.stopPropagation(); applyFontSize(f.id); expand(); });
+    fontRow.appendChild(b);
+  });
+  box.appendChild(fontRow);
+  applyFontSize(fontSize);
   document.addEventListener('click', function (e) {
     if (!box.contains(e.target)) collapse();
   });
@@ -616,7 +670,8 @@
   var pillStyle = document.createElement('style');
   pillStyle.textContent =
     '#site-translate-switch{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
-    '#site-translate-switch.is-collapsed button:not(.is-current){display:none}' +
+    '#site-translate-switch.is-collapsed button[data-lang]:not(.is-current){display:none}' +
+    '#site-translate-switch.is-collapsed #site-font-row{display:none!important}' +
     '#site-translate-switch.is-collapsed{border-radius:999px}' +
     '@media (max-width:767px){' +
     '#site-translate-switch{right:10px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important;' +
@@ -630,7 +685,7 @@
   document.head.appendChild(pillStyle);
 
   function mark() {
-    box.querySelectorAll('button').forEach(function (b) {
+    box.querySelectorAll('button[data-lang]').forEach(function (b) {
       var on = b.getAttribute('data-lang') === current;
       b.classList.toggle('is-current', on);
       b.style.background = on ? 'var(--primary-color,#0f766e)' : 'transparent';
