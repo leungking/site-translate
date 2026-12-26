@@ -82,6 +82,7 @@
     '长按识别': 'Long-press to open',
     '复制「i口岸」并打开微信': 'Copy "i口岸" and open WeChat',
     '香港侧排队': 'Hong Kong side queues',
+    '数据来源：香港入境事务处': 'Source: Hong Kong Immigration Department',
     '路线查询未开通': 'Route planning not enabled',
     '没查到路线': 'No route found',
     '口岸数据取不到': 'Border data unavailable',
