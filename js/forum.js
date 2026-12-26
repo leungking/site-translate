@@ -576,32 +576,99 @@
 
 
   // Font size: standard / large / xlarge, persisted, whole site.
+  // Chosen after comparing three approaches on the real forum.css:
+  //  - root rem: only 11 of 245 font-size rules use rem (173 use px),
+  //    so almost nothing would grow.
+  //  - body zoom: uniform, but also scales images, spacing and fixed
+  //    bars, and shrinks the effective mobile viewport (390 -> 312px
+  //    at 1.25), crowding nav and lists.
+  //  - generated per-selector overrides (this): walk every same-origin
+  //    stylesheet, re-emit each px font-size rule scaled by the factor
+  //    under html[data-font-size], preserving @media. Real font-size
+  //    change, layout/images/spacing untouched, no leftover small text.
+  //    rem/em/% rules grow via root/body size, post text via
+  //    --post-font-size, and inline-styled plugin text via a scan.
   var FONT_SIZES = [
-    { id: 'standard', label: '标准' },
-    { id: 'large', label: '大' },
-    { id: 'xlarge', label: '特大' }
+    { id: 'standard', label: '标准', factor: 1 },
+    { id: 'large', label: '大', factor: 1.12 },
+    { id: 'xlarge', label: '特大', factor: 1.25 }
   ];
   var fontSize = localStorage.getItem('site-font-size');
   if (!FONT_SIZES.some(function (f) { return f.id === fontSize; })) fontSize = 'standard';
   var fontStyle = document.createElement('style');
   fontStyle.id = 'site-font-size-style';
-  // Uniform whole-site scaling via zoom: every text scales together
-  // (nav, sidebar, lists, excerpts, meta, buttons, marquee, cards,
-  // modals) with no leftover small text. Capsule counter-zooms to stay
-  // its normal size.
-  fontStyle.textContent =
-    'html[data-font-size="large"] body{zoom:1.12}' +
-    'html[data-font-size="xlarge"] body{zoom:1.25}' +
-    'html[data-font-size="large"] #site-translate-switch{zoom:0.893}' +
-    'html[data-font-size="xlarge"] #site-translate-switch{zoom:0.8}' +
-    '#site-translate-switch{font-size:13px!important}';
   document.head.appendChild(fontStyle);
-  document.documentElement.setAttribute('data-font-size', fontSize);
+  function fontFactor(id) {
+    var f = FONT_SIZES.filter(function (x) { return x.id === id; })[0];
+    return f ? f.factor : 1;
+  }
+  function buildFontCss(id) {
+    var factor = fontFactor(id);
+    if (factor === 1) return '#site-translate-switch{font-size:13px!important}';
+    var prefix = 'html[data-font-size="' + id + '"] ';
+    var out = [
+      prefix.trim() + '{font-size:' + (factor * 100) + '%}',
+      prefix + 'body{font-size:' + (13 * factor).toFixed(2) + 'px}',
+      prefix.trim() + '{--post-font-size:' + (14 * factor).toFixed(2) + 'px}',
+      '@media (min-width:1100px){' + prefix.trim() + '{--post-font-size:' + (15 * factor).toFixed(2) + 'px}}',
+      // Marquee bar has a fixed height; grow its text less so it
+      // never clips or pushes content.
+      prefix + '.ci-bar{font-size:' + (13 * Math.min(factor, 1.15)).toFixed(2) + 'px;line-height:1.35}',
+      '#site-translate-switch{font-size:13px!important}'
+    ];
+    function walk(rules, media) {
+      for (var i = 0; i < rules.length; i++) {
+        var r = rules[i];
+        if (r.type === 4) { walk(r.cssRules, r.conditionText); continue; }
+        if (!r.selectorText || !r.style) continue;
+        var v = r.style.getPropertyValue('font-size');
+        var m = v && v.match(/^([\d.]+)px$/);
+        if (!m) continue;
+        if (r.selectorText.indexOf('#site-translate-switch') !== -1) continue;
+        if (r.selectorText.indexOf('.ci-bar') !== -1) continue;
+        var sels = r.selectorText.split(',').map(function (s) { return prefix + s.trim(); }).join(',');
+        var rule = sels + '{font-size:' + (parseFloat(m[1]) * factor).toFixed(2) + 'px!important}';
+        out.push(media ? '@media ' + media + '{' + rule + '}' : rule);
+      }
+    }
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var sh = document.styleSheets[i];
+      if (sh.ownerNode === fontStyle) continue;
+      try { walk(sh.cssRules, null); } catch (e) { /* cross-origin sheet: skip */ }
+    }
+    return out.join('\n');
+  }
+  // Inline-styled text (plugin cards, marquee segments): scale from
+  // the remembered original so switching sizes never compounds.
+  function scaleInline(root) {
+    var factor = fontFactor(fontSize);
+    var els = [];
+    if (root.nodeType === 1) els.push(root);
+    if (root.querySelectorAll) root.querySelectorAll('[style]').forEach(function (el) { els.push(el); });
+    els.forEach(function (el) {
+      if (!el.style || el.closest('#site-translate-switch, .ci-bar')) return;
+      var orig = el.getAttribute('data-fs-orig');
+      if (orig === null) {
+        var m = (el.style.fontSize || '').match(/^([\d.]+)px$/);
+        if (!m) return;
+        orig = m[1];
+        el.setAttribute('data-fs-orig', orig);
+      }
+      var want = factor === 1 ? orig + 'px' : (parseFloat(orig) * factor).toFixed(2) + 'px';
+      if (el.style.fontSize !== want) el.style.fontSize = want;
+    });
+  }
+  var fontRebuildTimer = null;
+  function refreshFontCss() {
+    fontStyle.textContent = buildFontCss(fontSize);
+    scaleInline(document.body);
+  }
   function applyFontSize(id) {
     fontSize = id;
     localStorage.setItem('site-font-size', id);
     document.documentElement.setAttribute('data-font-size', id);
-    box.querySelectorAll('button[data-font]').forEach(function (b) {
+    refreshFontCss();
+    if (typeof box !== 'undefined' && box) box.querySelectorAll('button[data-font]').forEach(function (b) {
       var on = b.getAttribute('data-font') === id;
       b.classList.toggle('is-current', on);
       b.style.background = on ? 'var(--primary-color,#0f766e)' : 'transparent';
@@ -609,6 +676,20 @@
       b.style.fontWeight = on ? '700' : '400';
     });
   }
+  document.documentElement.setAttribute('data-font-size', fontSize);
+  // Plugin stylesheets are injected after load; regenerate when the
+  // head gains a style/link so their text is covered too. New DOM
+  // (route changes, marquee, cards) gets its inline text scaled.
+  new MutationObserver(function (muts) {
+    var headChanged = muts.some(function (m) { return m.target === document.head; });
+    if (headChanged && fontSize !== 'standard') {
+      clearTimeout(fontRebuildTimer);
+      fontRebuildTimer = setTimeout(refreshFontCss, 50);
+    }
+    if (fontSize !== 'standard') muts.forEach(function (m) {
+      m.addedNodes.forEach(function (n) { if (n.nodeType === 1 && n !== fontStyle) scaleInline(n); });
+    });
+  }).observe(document.documentElement, { childList: true, subtree: true });
 
   // Switcher: collapsed to a single round button showing only the
   // current language (简 / 繁 / EN) on every device. Tap to expand
