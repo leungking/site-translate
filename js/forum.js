@@ -585,15 +585,15 @@
   if (!FONT_SIZES.some(function (f) { return f.id === fontSize; })) fontSize = 'standard';
   var fontStyle = document.createElement('style');
   fontStyle.id = 'site-font-size-style';
+  // Uniform whole-site scaling via zoom: every text scales together
+  // (nav, sidebar, lists, excerpts, meta, buttons, marquee, cards,
+  // modals) with no leftover small text. Capsule counter-zooms to stay
+  // its normal size.
   fontStyle.textContent =
-    'html[data-font-size="large"] body{font-size:15px}' +
-    'html[data-font-size="large"]{--post-font-size:17px}' +
-    'html[data-font-size="xlarge"] body{font-size:17px}' +
-    'html[data-font-size="xlarge"]{--post-font-size:19px}' +
-    'html[data-font-size="large"] h1{font-size:28px}html[data-font-size="large"] h2{font-size:23px}html[data-font-size="large"] h3{font-size:19px}' +
-    'html[data-font-size="xlarge"] h1{font-size:32px}html[data-font-size="xlarge"] h2{font-size:26px}html[data-font-size="xlarge"] h3{font-size:21px}' +
-    'html[data-font-size="large"] .Button,html[data-font-size="large"] .FormControl,html[data-font-size="large"] input,html[data-font-size="large"] select,html[data-font-size="large"] textarea{font-size:15px}' +
-    'html[data-font-size="xlarge"] .Button,html[data-font-size="xlarge"] .FormControl,html[data-font-size="xlarge"] input,html[data-font-size="xlarge"] select,html[data-font-size="xlarge"] textarea{font-size:17px}' +
+    'html[data-font-size="large"] body{zoom:1.12}' +
+    'html[data-font-size="xlarge"] body{zoom:1.25}' +
+    'html[data-font-size="large"] #site-translate-switch{zoom:0.893}' +
+    'html[data-font-size="xlarge"] #site-translate-switch{zoom:0.8}' +
     '#site-translate-switch{font-size:13px!important}';
   document.head.appendChild(fontStyle);
   document.documentElement.setAttribute('data-font-size', fontSize);
